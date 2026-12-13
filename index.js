@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
 const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const yup = require('yup');
 const monk = require('monk');
 const {nanoid} = require('nanoid');
@@ -12,6 +13,7 @@ const urls = db.get('urls');
 urls.createIndex({slug: 1}, {unique: true});
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(morgan('tiny')); //logger
@@ -37,7 +39,10 @@ const schema = yup.object().shape({
     url: yup.string().trim().url().required(),
 })
 
-app.post('/url', async (req, res, next) => {
+// Stop bulk creation of links from one visitor
+const createLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 50, standardHeaders: 'draft-7', legacyHeaders: false });
+
+app.post('/url', createLimiter, async (req, res, next) => {
     let {slug, url} = req.body;
     try {
         await schema.validate({ slug,url })
